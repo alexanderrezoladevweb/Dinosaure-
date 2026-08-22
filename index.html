@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NEXUS RUNNER</title>
+    <meta name="theme-color" content="#090d16">
+    <link id="dynamic-manifest" rel="manifest" href="">
+    <style>
+        :root {
+            --bg: #090d16;
+            --panel: #131c2e;
+            --accent: #00f0ff;
+            --danger: #ff0055;
+            --success: #00ff66;
+            --text: #ffffff;
+            --text-dim: #8b9bb4;
+        }
+
+        * { box-sizing: border-box; font-family: 'Segoe UI', Roboto, monospace, sans-serif; user-select: none; touch-action: none; }
+        body { margin: 0; background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+
+        /* Contenedor Principal del Juego */
+        .game-wrapper { width: 100%; max-width: 420px; height: 100%; max-height: 800px; display: flex; flex-direction: column; position: relative; background: #05070c; border-left: 1px solid #1e293b; border-right: 1px solid #1e293b; }
+        
+        /* Header / HUD */
+        .hud { padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; background: rgba(19, 28, 46, 0.9); border-bottom: 1px solid #1e293b; z-index: 10; }
+        .hud-group { display: flex; flex-direction: column; }
+        .hud-label { font-size: 0.65rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; }
+        .hud-value { font-size: 1rem; font-weight: bold; color: var(--accent); font-family: monospace; }
+
+        /* Lienzo del juego (Canvas) */
+        canvas { display: block; width: 100%; flex: 1; background: linear-gradient(180deg, #05070c 0%, #0c1220 100%); }
+
+        /* Paneles y Pantallas (Login / Menú / Muerte) */
+        .screen { position: absolute; inset: 0; background: rgba(9, 13, 22, 0.96); z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+        .screen.hidden { display: none !important; }
+
+        h1 { font-size: 2rem; margin: 0 0 5px 0; color: var(--accent); letter-spacing: 3px; text-shadow: 0 0 15px rgba(0,240,255,0.4); }
+        p { color: var(--text-dim); font-size: 0.9rem; margin-bottom: 24px; line-height: 1.4; }
+
+        input[type="text"] { width: 100%; max-width: 280px; padding: 14px; background: var(--panel); border: 1px solid #2a3b5c; border-radius: 8px; color: white; font-size: 1rem; text-align: center; margin-bottom: 16px; outline: none; transition: 0.2s; }
+        input[type="text"]:focus { border-color: var(--accent); box-shadow: 0 0 10px rgba(0,240,255,0.3); }
+
+        .btn { width: 100%; max-width: 280px; background: var(--accent); color: #000; border: none; padding: 14px; border-radius: 8px; font-weight: 800; font-size: 1rem; cursor: pointer; text-transform: uppercase; letter-spacing: 1px; transition: 0.15s; margin-top: 8px; }
+        .btn:active { transform: scale(0.97); opacity: 0.9; }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-secondary { background: transparent; border: 1px solid #2a3b5c; color: var(--text-dim); font-size: 0.8rem; padding: 10px; }
+
+        /* Controles táctiles inferiores en partida */
+        .touch-controls { display: grid; grid-template-columns: 1fr 1fr; height: 90px; background: rgba(19, 28, 46, 0.95); border-top: 1px solid #1e293b; }
+        .touch-btn { background: transparent; border: none; color: white; font-size: 1.8rem; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: background 0.1s; }
+        .touch-btn:active { background: rgba(255,255,255,0.08); }
+        .touch-btn:first-child { border-right: 1px solid #1e293b; }
+
+        .user-tag { background: var(--panel); padding: 6px 12px; border-radius: 20px; font-size: 0.8rem; color: var(--accent); border: 1px solid #2a3b5c; margin-bottom: 20px; display: inline-flex; align-items: center; gap: 6px; }
+    </style>
+</head>
+<body>
+
+    <div class="game-wrapper">
+        <!-- HUD SUPERIOR -->
+        <div class="hud">
+            <div class="hud-group">
+                <span class="hud-label">Operador</span>
+                <span class="hud-value" id="hud-user">GUEST</span>
+            </div>
+            <div class="hud-group" style="text-align: center;">
+                <span class="hud-label">Puntuación</span>
+                <span class="hud-value" id="hud-score">0</span>
+            </div>
+            <div class="hud-group" style="text-align: right;">
+                <span class="hud-label">Récord</span>
+                <span class="hud-value" id="hud-highscore" style="color: var(--success)">0</span>
+            </div>
+        </div>
+
+        <!-- LIENZO DEL JUEGO -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- CONTROLES TÁCTILES INFERIORES -->
+        <div class="touch-controls">
+            <button class="touch-btn" id="btn-left">◀ IZQ</button>
+            <button class="touch-btn" id="btn-right">DER ▶</button>
+        </div>
+
+        <!-- PANTALLA 1: INICIO DE SESIÓN / REGISTRO -->
+        <div id="screen-login" class="screen">
+            <h1>NEXUS RUNNER</h1>
+            <p>Identifícate en el sistema para sincronizar tu perfil, guardar tus récords de inmersión y progresos.</p>
+            <input type="text" id="username-input" placeholder="Introduce tu alias..." maxlength="12">
+            <button class="btn" onclick="handleLogin()">ACCEDER AL SISTEMA</button>
+        </div>
+
+        <!-- PANTALLA 2: MENÚ PRINCIPAL -->
+        <div id="screen-menu" class="screen hidden">
+            <h1>CENTRAL</h1>
+            <div class="user-tag" id="menu-user-tag">👤 Operador</div>
+            <p>Esquiva los cortafuegos rojos, recolecta núcleos de datos azules y sobrevive a la aceleración del sistema.</p>
+            <button class="btn" onclick="startGame()">INICIAR INMERSIÓN</button>
+            <button class="btn btn-secondary" onclick="logout()" style="margin-top: 15px;">Cambiar de Usuario</button>
+        </div>
+
+        <!-- PANTALLA 3: GAME OVER -->
+        <div id="screen-gameover" class="screen hidden">
+            <h1 style="color: var(--danger);">CONEXIÓN PERDIDA</h1>
+            <p>El cortafuegos ha colapsado tu nave.<br>Puntuación final: <strong id="final-score" style="color:white; font-size:1.2rem;">0</strong></p>
+            <button class="btn" onclick="startGame()">REINTENTAR</button>
+            <button class="btn btn-secondary" onclick="returnToMenu()" style="margin-top: 10px;">Menú Principal</button>
+        </div>
+    </div>
+
+    <script>
+        /* ==========================================================
+           1. GENERADOR AUTOMÁTICO DE ICONO Y MANIFIESTO PWA (Sin ficheros externos)
+           ========================================================== */
+        function initPWA() {
+            const cvs = document.createElement('canvas');
+            cvs.width = 512; cvs.height = 512;
+            const ctx = cvs.getContext('2d');
+            ctx.fillStyle = '#090d16'; ctx.fillRect(0,0,512,512);
+            ctx.fillStyle = '#00f0ff'; ctx.fillRect(156, 100, 200, 312);
+            ctx.fillStyle = '#ff0055'; ctx.fillRect(206, 200, 100, 100);
+            
+            const manifest = {
+                name: "Nexus Runner Arcade",
+                short_name: "NexusRun",
+                start_url: "./index.html",
+                display: "standalone",
+                background_color: "#090d16",
+                theme_color: "#090d16",
+                icons: [{ src: cvs.toDataURL('image/png'), sizes: "512x512", type: "image/png" }]
+            };
+            const blob = new Blob([JSON.stringify(manifest)], {type: 'application/json'});
+            document.getElementById('dynamic-manifest').href = URL.createObjectURL(blob);
+        }
+        initPWA();
+
+        /* ==========================================================
+           2. GESTIÓN DE USUARIOS Y DATOS (LocalStorage)
+           ========================================================== */
+        let db = {
+            currentUser: null,
+            users: {} // Formato: { "Nombre": { highscore: 0 } }
+        };
+
+        function loadDB() {
+            const saved = localStorage.getItem('nexus_runner_db');
+            if (saved) db = JSON.parse(saved);
+        }
+
+        function saveDB() {
+            localStorage.setItem('nexus_runner_db', JSON.stringify(db));
+        }
+
+        loadDB();
+
+        // Comprobar si ya había una sesión activa en este dispositivo
+        const lastUser = localStorage.getItem('nexus_active_user');
+        if (lastUser && db.users[lastUser]) {
+            db.currentUser = lastUser;
+            showMenu();
+        }
+
+        function handleLogin() {
+            let name = document.getElementById('username-input').value.trim();
+            if (!name) return alert('Por favor, introduce un alias válido.');
+            
+            if (!db.users[name]) {
+                db.users[name] = { highscore: 0 };
+            }
+            db.currentUser = name;
+            localStorage.setItem('nexus_active_user', name);
+            saveDB();
+            showMenu();
+        }
+
+        function logout() {
+            localStorage.removeItem('nexus_active_user');
+            db.currentUser = null;
+            document.getElementById('username-input').value = '';
+            document.getElementById('screen-menu').classList.add('hidden');
+            document.getElementById('screen-login').classList.remove('hidden');
+        }
+
+        function showMenu() {
+            document.getElementById('screen-login').classList.add('hidden');
+            document.getElementById('screen-gameover').classList.add('hidden');
+            document.getElementById('screen-menu').classList.remove('hidden');
+            
+            document.getElementById('hud-user').innerText = db.currentUser;
+            document.getElementById('menu-user-tag').innerText = `👤 Operador: ${db.currentUser}`;
+            document.getElementById('hud-highscore').innerText = db.users[db.currentUser].highscore;
+        }
+
+        function returnToMenu() {
+            document.getElementById('screen-gameover').classList.add('hidden');
+            showMenu();
+        }
+
+        /* ==========================================================
+           3. MOTOR DEL JUEGO ARCADE (CANVAS)
+           ========================================================== */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let gameState = 'IDLE'; // IDLE, PLAYING, GAMEOVER
+        let score = 0;
+        let gameSpeed = 5;
+        let lanes = []; // Coordenadas X de las 3 pistas
+        let playerLane = 1; // 0: Izq, 1: Centro, 2: Der
+        let entities = [];
+        let particles = [];
+        let spawnTimer = 0;
+
+        function resizeCanvas() {
+            canvas.width = canvas.parentElement.clientWidth;
+            canvas.height = canvas.parentElement.clientHeight;
+            lanes = [canvas.width * 0.25, canvas.width * 0.5, canvas.width * 0.75];
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function startGame() {
+            document.getElementById('screen-menu').classList.add('hidden');
+            document.getElementById('screen-gameover').classList.add('hidden');
+            
+            score = 0;
+            gameSpeed = 6;
+            playerLane = 1;
+            entities = [];
+            particles = [];
+            spawnTimer = 0;
+            gameState = 'PLAYING';
+        }
+
+        // Controles de movimiento
+        function moveLeft() { if (gameState === 'PLAYING' && playerLane > 0) playerLane--; }
+        function moveRight() { if (gameState === 'PLAYING' && playerLane < 2) playerLane++; }
+
+        document.getElementById('btn-left').addEventListener('click', moveLeft);
+        document.getElementById('btn-right').addEventListener('click', moveRight);
+
+        window.addEventListener('keydown', e => {
+            if (e.key === 'ArrowLeft' || e.key === 'a') moveLeft();
+            if (e.key === 'ArrowRight' || e.key === 'd') moveRight();
+        });
+
+        // Controles táctiles deslizando el canvas
+        let touchX = 0;
+        canvas.addEventListener('touchstart', e => { touchX = e.touches[0].clientX; }, {passive:true});
+        canvas.addEventListener('touchend', e => {
+            let diff = e.changedTouches[0].clientX - touchX;
+            if (Math.abs(diff) > 30) {
+                if (diff > 0) moveRight();
+                else moveLeft();
+            }
+        }, {passive:true});
+
+        // Bucle Principal (Game Loop)
+        function update() {
+            if (gameState !== 'PLAYING') return;
+
+            score += 1;
+            gameSpeed += 0.001; // Aceleración progresiva
+
+            document.getElementById('hud-score').innerText = Math.floor(score);
+
+            // Generar obstáculos o coleccionables
+            spawnTimer++;
+            if (spawnTimer > Math.max(25, 60 - Math.floor(gameSpeed * 2))) {
+                spawnTimer = 0;
+                let lane = Math.floor(Math.random() * 3);
+                let type = Math.random() > 0.3 ? 'obstacle' : 'coin';
+                entities.push({ lane: lane, y: -50, type: type, size: 35 });
+            }
+
+            // Mover entidades
+            for (let i = entities.length - 1; i >= 0; i--) {
+                entities[i].y += gameSpeed;
+
+                // Detección de colisión con el jugador (Y fija cerca del fondo)
+                let playerY = canvas.height - 120;
+                if (entities[i].lane === playerLane && Math.abs(entities[i].y - playerY) < 40) {
+                    if (entities[i].type === 'obstacle') {
+                        // ¡Colisión! Game Over
+                        triggerGameOver();
+                    } else {
+                        // Recolectar Núcleo de Datos (+500 puntos)
+                        score += 500;
+                        createParticles(lanes[entities[i].lane], playerY, '#00f0ff');
+                        entities.splice(i, 1);
+                        continue;
+                    }
+                }
+
+                // Borrar si salen de pantalla
+                if (entities[i] && entities[i].y > canvas.height + 50) {
+                    entities.splice(i, 1);
+                }
+            }
+
+            // Actualizar partículas
+            for (let i = particles.length - 1; i >= 0; i--) {
+                particles[i].x += particles[i].vx;
+                particles[i].y += particles[i].vy;
+                particles[i].alpha -= 0.03;
+                if (particles[i].alpha <= 0) particles.splice(i, 1);
+            }
+        }
+
+        function triggerGameOver() {
+            gameState = 'GAMEOVER';
+            let finalScoreInt = Math.floor(score);
+            document.getElementById('final-score').innerText = finalScoreInt;
+
+            // Actualizar récord en la base de datos del usuario
+            let userRecord = db.users[db.currentUser].highscore;
+            if (finalScoreInt > userRecord) {
+                db.users[db.currentUser].highscore = finalScoreInt;
+                saveDB();
+                document.getElementById('hud-highscore').innerText = finalScoreInt;
+            }
+
+            document.getElementById('screen-gameover').classList.remove('hidden');
+        }
+
+        function createParticles(x, y, color) {
+            for (let i = 0; i < 10; i++) {
+                particles.push({
+                    x: x, y: y,
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 0.5) * 6,
+                    alpha: 1,
+                    color: color
+                });
+            }
+        }
+
+        // Renderizado gráfico en Canvas
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Dibujar líneas de carril cibernéticas
+            ctx.strokeStyle = '#131c2e';
+            ctx.lineWidth = 2;
+            lanes.forEach(x => {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+            });
+
+            // Dibujar Entidades (Obstáculos y Monedas)
+            entities.forEach(ent => {
+                let x = lanes[ent.lane];
+                let y = ent.y;
+                if (ent.type === 'obstacle') {
+                    ctx.fillStyle = '#ff0055';
+                    ctx.shadowBlur = 12; ctx.shadowColor = '#ff0055';
+                    ctx.fillRect(x - 20, y - 20, 40, 40);
+                } else {
+                    ctx.fillStyle = '#00f0ff';
+                    ctx.shadowBlur = 12; ctx.shadowColor = '#00f0ff';
+                    ctx.beginPath();
+                    ctx.arc(x, y, 16, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.shadowBlur = 0; // Reset sombra
+            });
+
+            // Dibujar Jugador (Nave / Crip-Runner)
+            let playerX = lanes[playerLane];
+            let playerY = canvas.height - 120;
+            ctx.fillStyle = '#00ff66';
+            ctx.shadowBlur = 15; ctx.shadowColor = '#00ff66';
+            
+            ctx.beginPath();
+            ctx.moveTo(playerX, playerY - 25);
+            ctx.lineTo(playerX - 22, playerY + 22);
+            ctx.lineTo(playerX + 22, playerY + 22);
+            ctx.closePath();
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // Dibujar Partículas
+            particles.forEach(p => {
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.alpha;
+                ctx.fillRect(p.x, p.y, 4, 4);
+                ctx.globalAlpha = 1.0;
+            });
+        }
+
+        function loop() {
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        loop(); // Arrancar bucle visual
+    </script>
+</body>
+</html>
